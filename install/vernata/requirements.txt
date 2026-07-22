@@ -1,0 +1,135 @@
+# Core pip packages for vernata (except PyTorch itself).
+# Install AFTER requirements-torch.txt.
+#
+# Usage:
+#   pip install -r install/vernata/requirements.txt
+#
+# For dataset processing (Faiss, zarr, Grand Tour, TartanGround), also install:
+#   pip install -r install/vernata/requirements-dataset.txt
+
+# ==============================================================================
+# 1. PyTorch Geometric + extensions (must match torch 2.5.1 + cu124)
+# ==============================================================================
+--find-links https://data.pyg.org/whl/torch-2.5.1+cu124.html
+torch-geometric==2.6.1
+torch-scatter==2.1.2+pt25cu124
+torch-cluster==1.6.3
+
+# ==============================================================================
+# 2. CUDA-compiled packages (must match CUDA 12.4)
+# ==============================================================================
+spconv-cu124==2.3.8
+cumm-cu124==0.7.11
+pccm==0.4.16
+ccimport==0.4.4
+
+# flash-attn may need --no-build-isolation on some systems:
+#   pip install flash-attn==2.7.4.post1 --no-build-isolation
+flash-attn==2.7.4.post1
+
+# ==============================================================================
+# 3. Core numerics (pin numpy to avoid faiss-gpu-cu12 upgrading it)
+# ==============================================================================
+numpy==2.1.2
+pandas==2.2.3
+scipy
+scikit-image
+matplotlib
+seaborn
+plotly
+pillow
+
+# ==============================================================================
+# 4. Point cloud / vision
+# ==============================================================================
+open3d==0.19.0
+opencv-python==4.11.0.86
+opencv-contrib-python==4.11.0.86
+
+# ==============================================================================
+# 5. Dataset I/O
+# ==============================================================================
+webdataset==1.0.2
+tartanair==1.0.4
+huggingface-hub==0.34.4
+datasets==3.6.0
+boto3
+
+# ==============================================================================
+# 6. ML frameworks & model packages
+# ==============================================================================
+transformers
+accelerate
+peft
+safetensors
+timm
+einops
+kornia
+pytorch-lightning
+lightning
+torchmetrics
+
+# ==============================================================================
+# 7. Experiment tracking
+# ==============================================================================
+wandb
+tensorboard
+
+# ==============================================================================
+# 8. CUDA-aware utilities (pin to torch-2.5.1-compatible versions!)
+# ==============================================================================
+# ⚠️ xformers and torchao MUST be pinned. Unpinned, they pull in the latest
+#    torch (e.g. 2.10) and silently break the environment.
+xformers==0.0.29.post1
+torchao==0.11.0
+
+# ==============================================================================
+# 9. Compute / acceleration
+# ==============================================================================
+numba
+numexpr
+cupy
+fastrlock
+
+# ==============================================================================
+# 10. Geometry / transforms
+# ==============================================================================
+pyquaternion
+pytransform3d
+plyfile
+
+# ==============================================================================
+# 11. Config / CLI
+# ==============================================================================
+hydra-core
+omegaconf
+easydict
+addict
+fire
+pyyaml
+
+# ==============================================================================
+# 12. Logging / visualisation
+# ==============================================================================
+loguru
+rich
+rerun-sdk
+pyviz3d
+snakeviz
+
+# ==============================================================================
+# 13. Evaluation / NLP
+# ==============================================================================
+lm-eval
+blobfile
+
+# ==============================================================================
+# 14. Misc utilities
+# ==============================================================================
+sharedarray
+umap-learn
+fast-pytorch-kmeans
+viztracer
+decord
+ftfy
+braceexpand

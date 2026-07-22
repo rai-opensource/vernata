@@ -1,0 +1,3 @@
+[submodule "source/third_party/tartanairpy"]
+	path = source/third_party/tartanairpy
+	url = https://github.com/castacks/tartanairpy.git

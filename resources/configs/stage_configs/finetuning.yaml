@@ -1,0 +1,141 @@
+# Copyright (c) 2026 Robotics and AI Institute LLC dba RAI Institute. All rights reserved.
+finetuning:
+  type: finetuning
+  name: finetuning
+  kwargs:
+    model:
+        _registry_name_: "vernata"
+        vernata:
+            load_sonata:
+                student:
+                    load_pretrained_weights: true
+                teacher:
+                    load_pretrained_weights: true
+            backbone: "${model_configs.vernata.base.backbone}"
+            head:
+                student: "${model_configs.vernata.base.head}"
+            misc:
+                default_upcast_level: 2
+                sk_queue_size: 50000
+            feature_distillation:
+                mode: cos
+    trainer:
+        max_steps: 20000
+        log_every_n_steps: 1
+        __val_check_interval_in_steps: 2000
+        precision: "16-mixed"
+        accelerator: gpu
+        strategy: ddp
+        devices: 4
+        accumulate_grad_batches: 6
+    optimizer:
+        lr: 5e-4
+        lr_cfg:
+            "student.backbone.embedding": 0.0002
+            "student.backbone.enc.enc0": 0.00013122
+            "student.backbone.enc.enc1": 0.00014580000000000002
+            "student.backbone.enc.enc2": 0.000162
+            "student.backbone.enc.enc3": 0.00018
+            "student.backbone.enc.enc4": 0.0002
+            "segmentation_heads": 1e-3
+    scheduler:
+        cosine_with_warmup:
+            num_warmup_steps: 1000
+    dataloader:
+        batch_size: 1
+        num_workers: 1
+        validation_subsample: 1.0
+    curriculum:
+        warmup_ratio: 0.1
+        __sparsity_type: "uniform"
+        global:
+            sparsity:
+                max:
+                    start: 1.0
+                    base: 0.7
+                    final: 0.7
+                    warmup_ratio: 0.5
+                min:
+                    start: 0.9
+                    base: 0.5
+                    final: 0.5
+                    warmup_ratio: 0.5
+        local:
+            sparsity:
+                max:
+                    start: 1.0
+                    base: 1.0
+                    final: 1.0
+                    warmup_ratio: 0.5
+                min:
+                    start: 1.0
+                    base: 1.0
+                    final: 1.0
+                    warmup_ratio: 0.5
+    model_configs:
+        vernata:
+            base:
+                backbone:
+                    order: ["z", "z-trans", "hilbert", "hilbert-trans"]
+    callbacks:
+        _registry_name_: ["lr_monitor", "wandb_checkpoint", "training_progress", "milestones", "milestones_print"]
+        wandb_checkpoint:
+            monitor: "val/mask/uni/tartanground_loftup/loss"
+            mode: min
+    loss:
+        mask_weight: 0.16666
+        roll_mask_weight: 0.16666
+        unmask_weight: 0.33336
+        global_sparsity_weight: 0.16666
+        roll_global_sparsity_weight: 0.16666
+    logging:
+        wandb:
+            mode: online
+            tags: ["grandtour", "tartanground", "finetuning"]
+    paths:
+        resources: "/path/to/data"
+    dataset:
+        _registry_name_: ["grandtour_loftup", "tartanground_loftup"]
+        grandtour:
+            data_root: "${paths.resources}/grandtour/grandtour_webdataset"
+            shuffle_buffer_size: 50
+        grandtour_loftup:
+            data_root: "${paths.resources}/grandtour/grandtour_loftup_webdataset"
+            shuffle_buffer_size: 50
+        tartanground:
+            data_root: "${paths.resources}/tartanground/tartanground_webdataset"
+            shuffle_buffer_size: 50
+        tartanground_loftup:
+            data_root: "${paths.resources}/tartanground/tartanground_loftup_webdataset"
+            shuffle_buffer_size: 50
+        waymo:
+            data_root: "${paths.resources}/waymo/waymo_webdataset"
+            shuffle_buffer_size: 50
+        waymo_loftup:
+            data_root: "${paths.resources}/waymo/waymo_loftup_webdataset"
+            shuffle_buffer_size: 50
+    dataset_configs:
+        grandtour:
+            constants:
+                feat_keys: ["coord", "color", "normal"]
+                point_cloud_range: [-25, -25, -4, 25, 25, 10]
+        grandtour_loftup:
+            constants:
+                feat_keys: ["coord", "color", "normal"]
+                point_cloud_range: [-25, -25, -4, 25, 25, 10]
+        tartanground:
+            constants:
+                feat_keys: ["coord", "color", "normal"]
+                point_cloud_range: [-25, -25, -4, 25, 25, 10]
+        tartanground_loftup:
+            constants:
+                feat_keys: ["coord", "color", "normal"]
+                point_cloud_range: [-25, -25, -4, 25, 25, 10]
+        waymo:
+            constants:
+                feat_keys: ["coord", "color", "normal"]
+                point_cloud_range: [-25, -25, -4, 25, 25, 10]
+        waymo_loftup:
+            constants:
+                feat_keys: ["coord", "color", "normal"]
+                point_cloud_range: [-25, -25, -4, 25, 25, 10]

@@ -1,0 +1,608 @@
+# Copyright (c) 2026 Robotics and AI Institute LLC dba RAI Institute. All rights reserved.
+# The config is based on OmegaConf fnctionality
+# For a list of custom resolvers, please have a look at source/utils/core/config_manager.py
+
+defaults:
+    - dataset_configs: [waymo, waymo_loftup, grandtour, grandtour_loftup, tartanground, tartanground_loftup]
+    - model_configs: [vernata]
+    - stage_configs: [finetuning, sonata, downstream, validation]
+    - _self_
+
+name: test-group
+notes: ""
+
+seed: 2025
+debug: true
+evaluate: false
+now: "${current_time:}"
+
+# Shared common paths
+paths:
+    resources: "/path/data/data"
+    local_resources: "${project_root_dir}/resources"
+    tmp: "${paths.local_resources}/tmp"
+    vis: "${paths.tmp}/vis"
+    outputs: "/path/data/outputs/${name}/${now}"
+    wandb_save_dir: "/path/data/wandb_models"
+    profiles: "${paths.local_resources}/profiles"
+
+orchestrate:
+    # types in {finetuning, distillation, segmentation, downstream_segmentation}
+    stages:
+        - ${stage_configs.finetuning}
+        # - ${stage_configs.sonata}
+        # - ${stage_configs.downstream}
+        # - ${stage_configs.validation}
+
+
+model:
+    _registry_name_: vernata
+    _registry_category_: "model"
+
+    in_channels: "${dict_lookup: ${dataset.prime_dataset}, ${model.__in_channels_map}}"
+    __in_channels_map:
+        waymo: "${dataset_configs.waymo.in_channels}"
+        waymo_loftup: "${dataset_configs.waymo_loftup.in_channels}"
+        grandtour: "${dataset_configs.grandtour.in_channels}"
+        grandtour_loftup: "${dataset_configs.grandtour_loftup.in_channels}"
+        tartanground: "${dataset_configs.tartanground.in_channels}"
+        tartanground_loftup: "${dataset_configs.tartanground_loftup.in_channels}"
+    num_classes: "${dict_lookup: ${dataset._registry_name_}, ${model.__num_classes_map}}"
+    __num_classes_map:
+        waymo: "${dataset_configs.waymo.num_classes}"
+        waymo_loftup: "${dataset_configs.waymo_loftup.num_classes}"
+        grandtour: "${dataset_configs.grandtour.num_classes}"
+        grandtour_loftup: "${dataset_configs.grandtour_loftup.num_classes}"
+        tartanground: "${dataset_configs.tartanground.num_classes}"
+        tartanground_loftup: "${dataset_configs.tartanground_loftup.num_classes}"
+    metrics: "${dict_lookup: ${dataset._registry_name_}, ${model.__metrics_map}}"
+    __metrics_map:
+        waymo: "${dataset_configs.waymo.metrics}"
+        waymo_loftup: "${dataset_configs.waymo_loftup.metrics}"
+        grandtour: "${dataset_configs.grandtour.metrics}"
+        grandtour_loftup: "${dataset_configs.grandtour_loftup.metrics}"
+        tartanground: "${dataset_configs.tartanground.metrics}"
+        tartanground_loftup: "${dataset_configs.tartanground_loftup.metrics}"
+    feature_dims: "${dict_lookup: ${dataset.prime_dataset}, ${model.__feature_dims_map}}"
+    __feature_dims_map:
+        waymo: 0
+        waymo_loftup: "${dataset_configs.waymo_loftup.known_lengths.point_features}"
+        grandtour: 0
+        grandtour_loftup: "${dataset_configs.grandtour_loftup.known_lengths.point_features}"
+        tartanground: 0
+        tartanground_loftup: "${dataset_configs.tartanground_loftup.known_lengths.point_features}"
+    vernata:
+        __model_type: "${model_configs.vernata.debug}"
+        backbone: "${model.vernata.__model_type.backbone}"
+        head:
+            student: "${model.vernata.__model_type.head}"
+            teacher: {}
+        teacher:
+            attn_drop: 0.0
+            proj_drop: 0.0
+            drop_path: 0.0
+        temp:
+            teacher_start: 0.04
+            teacher_base: 0.07
+            teacher_warmup_ratio: 0.05
+            student: 0.1
+        loss: "${loss}"
+        optimizer: "${optimizer}"
+        scheduler: "${scheduler}"
+        ema:
+            momentum_base: 0.994
+            momentum_final: 1.0
+        match:
+            max_k: 1 # 8
+            max_r: 0.32
+        segmentation_heads:
+            enable_linear: true
+            num_classes: "${model.num_classes}"
+            metrics: "${model.metrics}"
+            loss:
+                _registry_category_: "loss"
+                _registry_name_: ["cross_entropy", "lovasz"]
+                cross_entropy:
+                    loss_weight: 1.0
+                    ignore_index: -1
+                lovasz:
+                    mode: "multiclass"
+                    loss_weight: 1.0
+                    ignore_index: -1
+        misc:
+            nmi_window_size: 25
+            ignore_value: 0.0
+            num_global_view: ${curriculum.num_global_view}
+            num_local_view: ${curriculum.num_local_view}
+            default_upcast_level: 2
+            unified_teacher_head: false
+            sk_queue_size: 0
+        feature_distillation:
+            # can be in {None, "l1", "l2", "cos"}
+            mode: "cos"
+            feature_dims: "${model.feature_dims}"
+            ignore_value: "${model.vernata.misc.ignore_value}"
+        load_sonata:
+            student:
+                load_pretrained_weights: false
+                load_name: "facebook/sonata"
+                cut_layers:
+                    embedding.stem.linear.weight: [0, 1]
+                exclude_layers: []
+            teacher:
+                load_pretrained_weights: false
+                load_name: "facebook/sonata"
+                cut_layers:
+                    embedding.stem.linear.weight: [0, 1]
+                exclude_layers: []
+    inference:
+        # can be in {wandb, local, sonata}
+        load_from: null
+        local:
+            model_path: null
+            config_path: null
+        wandb:
+            run_id: null
+            artifact_path: null
+        load_pretrained_head: true
+        inference:
+            freeze_embeddings: true
+
+
+curriculum:
+    num_global_view: 2
+    num_local_view: 4
+    warmup_ratio: 0.1
+    # can be in {full, uniform, voxel}
+    sparsity: "${dict_lookup: ${curriculum.__sparsity_type}, ${curriculum.__sparsity_map}}"
+    __sparsity_type: "uniform"
+    __sparsity_map:
+        full:
+            type: full
+        uniform:
+            type: uniform
+        voxel:
+            type: voxel
+            # Empricially estimated scaling factor (box-counting dimension)
+            # for grid sizes between 0.1 and 0.4m
+            # the default for a perfectly dense 3D structure would be 3
+            scaling_factor: 1.14
+    global:
+        view_scale:
+            min:
+                start: 0.7
+                base: 0.4
+                final: "${curriculum.global.view_scale.min.base}"
+                warmup_ratio: ${curriculum.warmup_ratio}
+                validation: 0.4
+            max:
+                start: 1.0
+                base: 1.0
+                final: "${curriculum.global.view_scale.max.base}"
+                warmup_ratio: ${curriculum.warmup_ratio}
+                validation: 0.4
+        mask:
+            size:
+                start: 0.1
+                base: 0.4
+                final: "${curriculum.global.mask.size.base}"
+                warmup_ratio: ${curriculum.warmup_ratio}
+                validation: 0.4
+            ratio:
+                start: 0.3
+                base: 0.7
+                final: "${curriculum.global.mask.ratio.base}"
+                warmup_ratio: ${curriculum.warmup_ratio}
+                validation: 0.7
+            jitter:
+                start: 0.0
+                base: 0.01
+                final: "${curriculum.global.mask.jitter.base}"
+                warmup_ratio: ${curriculum.warmup_ratio}
+                validation: 0.01
+        sparsity:
+            min:
+                start: 1.0
+                base: 0.4
+                final: "${curriculum.global.sparsity.min.base}"
+                warmup_ratio: ${curriculum.warmup_ratio}
+                validation: 1.0
+            max:
+                start: 1.0
+                base: 1.0
+                final: "${curriculum.global.sparsity.max.base}"
+                warmup_ratio: ${curriculum.warmup_ratio}
+                validation: 1.0
+    local:
+        view_scale:
+            min:
+                start: 0.1
+                base: 0.1
+                final: "${curriculum.local.view_scale.min.base}"
+                warmup_ratio: ${curriculum.warmup_ratio}
+                validation: 0.1
+            max:
+                start: 0.4
+                base: 0.4
+                final: "${curriculum.local.view_scale.max.base}"
+                warmup_ratio: ${curriculum.warmup_ratio}
+                validation: 0.1
+        sparsity:
+            min:
+                start: 1.0
+                base: 1.0
+                final: "${curriculum.local.sparsity.min.base}"
+                warmup_ratio: ${curriculum.warmup_ratio}
+                validation: 1.0
+            max:
+                start: 1.0
+                base: 1.0
+                final: "${curriculum.local.sparsity.max.base}"
+                warmup_ratio: ${curriculum.warmup_ratio}
+                validation: 1.0
+
+dataset:
+    # can be in {waymo, waymo_loftup, grandtour, grandtour_loftup, tartanground, tartanground_loftup}
+    _registry_name_: [grandtour_loftup, tartanground_loftup]
+    _registry_category_: "dataset"
+    # prime_dataset decides stuff like metrics and monitors
+    prime_dataset: "${first_in_list: ${dataset.__prime_datasets_in_order}, ${dataset._registry_name_}}"
+    __prime_datasets_in_order: [waymo, waymo_loftup, tartanground, tartanground_loftup, grandtour, grandtour_loftup]
+    waymo:
+        data_root: "${paths.resources}/waymo_webdataset"
+        pre_combine_transform: "${dataset_configs.waymo.pre_combine_transform}"
+        transforms:
+            train: ${dataset_configs.waymo.train.transform}
+            train_log: ${dataset_configs.waymo.train_log.transform}
+            val: ${dataset_configs.waymo.val.transform}
+            val_log: ${dataset_configs.waymo.val_log.transform}
+        shuffle_buffer_size: ${dataset_configs.waymo.misc.shuffle_buffer_size}
+        combine: ${dataset_configs.waymo.combine}
+    waymo_loftup:
+        data_root: "${paths.resources}/waymo_loftup_webdataset"
+        pre_combine_transform: "${dataset_configs.waymo_loftup.pre_combine_transform}"
+        transforms:
+            train: ${dataset_configs.waymo_loftup.train.transform}
+            train_log: ${dataset_configs.waymo_loftup.train_log.transform}
+            val: ${dataset_configs.waymo_loftup.val.transform}
+            val_log: ${dataset_configs.waymo_loftup.val_log.transform}
+        shuffle_buffer_size: ${dataset_configs.waymo_loftup.misc.shuffle_buffer_size}
+        combine: ${dataset_configs.waymo_loftup.combine}
+    grandtour:
+        data_root: "/path/data/data/grandtour_webdataset"
+        pre_combine_transform: "${dataset_configs.grandtour.pre_combine_transform}"
+        transforms:
+            train: ${dataset_configs.grandtour.train.transform}
+            train_log: ${dataset_configs.grandtour.train_log.transform}
+            val: ${dataset_configs.grandtour.val.transform}
+            val_log: ${dataset_configs.grandtour.val_log.transform}
+        shuffle_buffer_size: ${dataset_configs.grandtour.misc.shuffle_buffer_size}
+        combine: ${dataset_configs.grandtour.combine}
+    grandtour_loftup:
+        data_root: "/path/data/data/grandtour_loftup_webdataset"
+        pre_combine_transform: "${dataset_configs.grandtour_loftup.pre_combine_transform}"
+        transforms:
+            train: ${dataset_configs.grandtour_loftup.train.transform}
+            train_log: ${dataset_configs.grandtour_loftup.train_log.transform}
+            val: ${dataset_configs.grandtour_loftup.val.transform}
+            val_log: ${dataset_configs.grandtour_loftup.val_log.transform}
+        shuffle_buffer_size: ${dataset_configs.grandtour_loftup.misc.shuffle_buffer_size}
+        combine: ${dataset_configs.grandtour_loftup.combine}
+    tartanground:
+        data_root: "/path/data/data/tartanground_webdataset"
+        pre_combine_transform: "${dataset_configs.tartanground.pre_combine_transform}"
+        transforms:
+            train: ${dataset_configs.tartanground.train.transform}
+            train_log: ${dataset_configs.tartanground.train_log.transform}
+            val: ${dataset_configs.tartanground.val.transform}
+            val_log: ${dataset_configs.tartanground.val_log.transform}
+        shuffle_buffer_size: ${dataset_configs.tartanground.misc.shuffle_buffer_size}
+        combine: ${dataset_configs.tartanground.combine}
+    tartanground_loftup:
+        data_root: "/path/data/data/tartanground_loftup_webdataset"
+        pre_combine_transform: "${dataset_configs.tartanground_loftup.pre_combine_transform}"
+        transforms:
+            train: ${dataset_configs.tartanground_loftup.train.transform}
+            train_log: ${dataset_configs.tartanground_loftup.train_log.transform}
+            val: ${dataset_configs.tartanground_loftup.val.transform}
+            val_log: ${dataset_configs.tartanground_loftup.val_log.transform}
+        shuffle_buffer_size: ${dataset_configs.tartanground_loftup.misc.shuffle_buffer_size}
+        combine: ${dataset_configs.tartanground_loftup.combine}
+trainer:
+    # These args are given exactly to the trainer object of PyTorchLightning
+    accelerator: "gpu"
+    devices: 1
+    strategy: "auto"
+    accumulate_grad_batches: 1
+    log_every_n_steps: 1
+    max_steps: 10000
+    # Trainer expects the val_check_interval in batches, but we want to specify it in steps
+    # If we specified it as say 1000 with a accumulate_grad_batches of 2, then it would
+    # validate every 500 steps, which is not what we want
+    # This way we can specify the number of steps in __val_check_interval_in_steps.
+    val_check_interval: "${val_check_interval_steps_to_batches: ${trainer.__val_check_interval_in_steps}, ${trainer.accumulate_grad_batches}}"
+    __val_check_interval_in_steps: 1000
+    check_val_every_n_epoch: null
+    enable_model_summary: False
+
+dataloader:
+    seed: ${seed}
+    batch_size: 1
+    num_workers: "${multiply: ${dataloader.__num_workers_mult}, ${dataloader.batch_size}}"
+    __num_workers_mult: 0
+    validation_subsample: 0.1
+
+loss:
+    # Predict masked patches within large global views
+    mask_weight: 0.16666 # Value of 2 / 12
+    # Compare predictions on masked global view against targets from alternative global view
+    roll_mask_weight: 0.16666 # Value of 2 / 12
+    # Train the student on small, local views
+    unmask_weight: 0.33336 # Value of 4 / 12 and rounded up to make overall 1
+    # Consistency regularization between student and teacher on sparse global views
+    global_sparsity_weight: 0.16666 # Value of 2 / 12
+    # Consistency regularization between student and teacher on rolled sparse global views
+    roll_global_sparsity_weight: 0.16666 # Value of 2 / 12
+
+# can be in {adamw}
+optimizer:
+    _registry_name_: "adamw"
+    _registry_category_: "optimizer"
+    lr: null
+    # Later definitions will override earlier ones
+    lr_cfg: {}
+    adamw:
+        betas: [0.9, 0.999]
+        eps: 1e-8
+        weight_decay: 0.05
+
+# can be in {constant, linear, cosine}
+scheduler:
+    _registry_name_: "cosine_with_warmup"
+    _registry_category_: "scheduler"
+    constant:
+        factor: 0.3333333333333333
+        total_iters: 5
+        last_epoch: -1
+    linear:
+        start_factor: 1.0
+        end_factor: 0.3333333333333333
+        total_iters: 5
+        last_epoch: -1
+    cosine_with_warmup:
+        num_warmup_steps: 1000
+        num_cycles: 0.5
+    one_cycle_lr:
+        pct_start: 0.04
+        anneal_strategy: "cos"
+        div_factor: 10.0
+        final_div_factor: 100.0
+
+
+# can be in {checkpoint, early_stopping, lr_monitor, model_summary, on_exception, rich_progress, throughput_monitor}
+# custom additional ones are {pca, wandb_checkpoint, computation_graph, delayed_summary, log_gradient_status, training_progress, max_step_progressbar}
+callbacks:
+    _registry_name_:
+        # standard
+        - "lr_monitor"
+        - "checkpoint"
+        # custom
+        - "max_step_progressbar"
+        - "computation_graph"
+        - "delayed_summary"
+        - "log_gradient_status"
+        # - "pca"
+        - "segment"
+        # - "sim"
+        - "detailed_timer"
+        - "wandb_checkpoint"
+        - "training_progress"
+        - "milestones"
+        - "milestones_print"
+        # - "wandb_batch_uid_checker"
+    _registry_category_: "callbacks"
+    save_dirpath: "${paths.outputs}"
+    log_first: true
+    log_interval: 500
+    custom_additional_log_steps: [50, 100]
+    # Map for what value to monitor for a given dataset
+    __monitor_map:
+        waymo: "val/mask/uni/waymo/loss"
+        waymo_loftup: "val/mask/uni/waymo_loftup/loss"
+        grandtour: "val/mask/uni/grandtour/loss"
+        grandtour_loftup: "val/mask/uni/grandtour_loftup/loss"
+        tartanground: "val/mask/uni/tartanground/loss"
+        tartanground_loftup: "val/mask/uni/tartanground_loftup/loss"
+    # Map for mode of validation monitoring depending on monitor value of dataset
+    __mode_map:
+        waymo: "min"
+        waymo_loftup: "min"
+        grandtour: "min"
+        grandtour_loftup: "min"
+        tartanground: "min"
+        tartanground_loftup: "min"
+    # Save model checkpoints
+    checkpoint:
+        dirpath: "${callbacks.save_dirpath}"
+        filename: "vernata-{global_step:06d}-{${callbacks.checkpoint.monitor}:.4f}"
+        save_top_k: -1
+        save_last: true
+        monitor: "${dict_lookup: ${dataset.prime_dataset}, ${callbacks.__monitor_map}}"
+        mode: "${dict_lookup: ${dataset.prime_dataset}, ${callbacks.__mode_map}}"
+    # Save model checkpoints in wandb
+    wandb_checkpoint:
+        dirpath: "${callbacks.save_dirpath}"
+        filename: "vernata-{global_step:06d}-{${callbacks.wandb_checkpoint.monitor}:.4f}"
+        save_top_k: -1
+        save_last: true
+        monitor: "${dict_lookup: ${dataset.prime_dataset}, ${callbacks.__monitor_map}}"
+        mode: "${dict_lookup: ${dataset.prime_dataset}, ${callbacks.__mode_map}}"
+    # Log QAs of dataset
+    delayed_summary:
+        max_depth: 1
+    pca:
+        dataset_names: "${dataset._registry_name_}"
+        log_first: "${callbacks.log_first}"
+        log_interval: "${callbacks.log_interval}"
+        custom_additional_log_steps: "${callbacks.custom_additional_log_steps}"
+        num_samples: 5
+        log_format: "pca/{split}/{dataset_name}"
+        log_original_color_first: true
+    segment:
+        enable_linear: "${model.vernata.segmentation_heads.enable_linear}"
+        dataset_names: "${dataset._registry_name_}"
+        remap:
+            grandtour: tartanground
+            grandtour_loftup: tartanground_loftup
+        class_summaries: "${map_list_via_dict: ${dataset._registry_name_}, ${callbacks.segment.__class_definitions_map}}"
+        __class_definitions_map:
+            waymo: "${dataset_configs.waymo.class_definitions}"
+            waymo_loftup: "${dataset_configs.waymo_loftup.class_definitions}"
+            grandtour: "${dataset_configs.grandtour.class_definitions}"
+            grandtour_loftup: "${dataset_configs.grandtour_loftup.class_definitions}"
+            tartanground: "${dataset_configs.tartanground.class_definitions}"
+            tartanground_loftup: "${dataset_configs.tartanground_loftup.class_definitions}"
+        original_class_summary_only: true
+        has_gt_segment: "${map_list_via_dict: ${dataset._registry_name_}, ${callbacks.segment.__has_segment_map}}"
+        __has_segment_map:
+            waymo: "${dataset_configs.waymo.has_segment}"
+            waymo_loftup: "${dataset_configs.waymo_loftup.has_segment}"
+            grandtour: "${dataset_configs.grandtour.has_segment}"
+            grandtour_loftup: "${dataset_configs.grandtour_loftup.has_segment}"
+            tartanground: "${dataset_configs.tartanground.has_segment}"
+            tartanground_loftup: "${dataset_configs.tartanground_loftup.has_segment}"
+        log_first: "${callbacks.log_first}"
+        log_interval: "${callbacks.log_interval}"
+        custom_additional_log_steps: "${callbacks.custom_additional_log_steps}"
+        num_samples: 5
+        log_format: "segment/{split}/{dataset_name}"
+        legend_log_format: "segment/{dataset_name}/legend"
+        log_original_color_first: true
+    log_gradient_status:
+        custom_additional_log_steps: [5, 750, 5000]
+        log_first: true
+        print_to_console: false
+    computation_graph:
+        filename: "${paths.tmp}/computation_graph.png"
+    wandb_batch_uid_checker:
+        num_batches_to_log: 10
+        num_steps_to_log: 5
+    extended_early_stopping:
+        monitor: "${dict_lookup: ${dataset.prime_dataset}, ${callbacks.__monitor_map}}"
+        patience: 5
+        min_delta: -0.02
+        min_monitor_value: 0.2
+        mode: "${dict_lookup: ${dataset.prime_dataset}, ${callbacks.__mode_map}}"
+        strict: false
+        verbose: true
+        check_finite: true
+    model_summary:
+        max_depth: 6
+    training_progress:
+        in_percent: true
+    on_exception:
+        dirpath: "${callbacks.save_dirpath}"
+        filename: "vernata-exception"
+    rich_progress:
+        leave: True
+    throughput_monitor: {}
+
+profiler:
+    # in {passthrough, pytorch, simple, advanced, advanced-nodata}
+    _registry_name_: null
+    _registry_category_: "profiler"
+    dirpath: "${paths.profiles}"
+    filename: "${name}-${now}"
+    passthrough: {}
+    pytorch:
+        dirpath: ${profiler.dirpath}
+        filename: ${profiler.filename}
+        row_limit: -1
+        record_module_name: true
+        profile_memory: true        # Enable VRAM profiling
+        with_stack: true            # Trace allocations back to python functions
+        export_to_chrome: true      # Optional: can export a trace for chrome://tracing
+    simple:
+        dirpath: ${profiler.dirpath}
+        filename: ${profiler.filename}
+    advanced:
+        dirpath: ${profiler.dirpath}
+        filename: ${profiler.filename}
+        line_count_restriction: 1.0
+
+logging:
+    wandb:
+        # in {disabled, offline, online}
+        mode: "online"
+        name: ${name}
+        notes: ${notes}
+        project: "vernata"
+        entity: "<your-wandb-entity>"
+        group: null
+        tags:
+            - "trial"
+            - "local"
+        dir: "${paths.wandb_save_dir}"
+
+# Just some convenient data for human readability
+_human:
+    effective_batch_size: "${eval: ${trainer.devices} * ${trainer.accumulate_grad_batches} * ${dataloader.batch_size}}"
+    effective_num_workers: "${eval: ${trainer.devices} * ${dataloader.num_workers}}"
+
+
+remove_checkpoint_config_keys:
+    - "optimizer.lr_cfg"
+    - "model.vernata.segmentation_heads.enable_mlp"
+    - "model.concerto.segmentation_heads.enable_mlp"
+    - "model.ptv3.segmentation_heads.enable_mlp"
+    - "callbacks.segment.enable_mlp"
+    - "model.vernata.segmentation_heads.upcast_levels"
+    - "model.concerto.segmentation_heads.upcast_levels"
+    - "callbacks.segment.upcast_levels"
+    - "dataset_configs.grandtour.class_frequencies"
+    - "dataset_configs.grandtour_loftup.class_frequencies"
+    - "dataset_configs.grandtour_jafar.class_frequencies"
+    - "dataset_configs.grandtour_concerto.class_frequencies"
+    - "dataset_configs.tartanground.class_frequencies"
+    - "dataset_configs.tartanground_jafar.class_frequencies"
+    - "dataset_configs.tartanground_loftup.class_frequencies"
+    - "dataset_configs.tartanground_concerto.class_frequencies"
+    - "dataset_configs.waymo.class_frequencies"
+    - "dataset_configs.waymo_loftup.class_frequencies"
+    - "dataset_configs.waymo_jafar.class_frequencies"
+    - "dataset_configs.waymo_concerto.class_frequencies"
+    - "dataset_configs.custom.class_frequencies"
+    - "model.vernata.segmentation_heads.loss.class_frequencies"
+    - "model.class_frequencies"
+    - "model.__class_frequencies_map"
+    - "dataset.grandtour.transforms.test"
+    - "dataset.grandtour_loftup.transforms.test"
+    - "dataset.grandtour_jafar.transforms.test"
+    - "dataset.grandtour_concerto.transforms.test"
+    - "dataset.tartanground.transforms.test"
+    - "dataset.tartanground_loftup.transforms.test"
+    - "dataset.tartanground_jafar.transforms.test"
+    - "dataset.tartanground_concerto.transforms.test"
+    - "dataset.waymo.transforms.test"
+    - "dataset.waymo_loftup.transforms.test"
+    - "dataset.waymo_jafar.transforms.test"
+    - "dataset.waymo_concerto.transforms.test"
+    - "dataset.custom.transforms.test"
+    - "dataset.grandtour.data_root"
+    - "dataset.grandtour_loftup.data_root"
+    - "dataset.grandtour_jafar.data_root"
+    - "dataset.grandtour_concerto.data_root"
+    - "dataset.tartanground.data_root"
+    - "dataset.tartanground_loftup.data_root"
+    - "dataset.tartanground_jafar.data_root"
+    - "dataset.tartanground_concerto.data_root"
+    - "dataset.waymo.data_root"
+    - "dataset.waymo_loftup.data_root"
+    - "dataset.waymo_jafar.data_root"
+    - "dataset.waymo_concerto.data_root"
+    - "dataset.custom.data_root"
+    - "paths.datasets"
+    - "paths.host_resources"
+    - "paths.instruction_prompt"
+    - "paths.source"
+    - "paths.system_prompt"

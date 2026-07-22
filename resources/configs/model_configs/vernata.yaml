@@ -1,0 +1,60 @@
+# Copyright (c) 2026 Robotics and AI Institute LLC dba RAI Institute. All rights reserved.
+vernata:
+  base:
+    backbone:
+      type: "PT-vernata"                 # Specifies the model architecture to be used.
+      in_channels: "${model.in_channels}" # Number of input features per point (e.g., 3 for XYZ, 6 for XYZRGB).
+      order: ["z", "z-trans", "hilbert", "hilbert-trans"] # Defines the point serialization orders for attention; using multiple orders enhances robustness.
+      stride: [2, 2, 2, 2]            # Downsampling factor at each of the first four encoder stages.
+      enc_depths: [3, 3, 3, 12, 3]    # Number of transformer blocks in each of the encoder stages.
+      enc_channels: [48, 96, 192, 384, 512] # Feature dimensions (embedding size) for each encoder stage.
+      enc_num_head: [3, 6, 12, 24, 32]  # Number of attention heads in the transformer blocks for each encoder stage.
+      enc_patch_size: [1024, 1024, 1024, 1024, 1024] # Maximum number of points grouped together for a single attention operation in each encoder stage.
+      mlp_ratio: 4                    # Expansion factor for the hidden layer dimension in the MLP (feed-forward network) of each block.
+      qkv_bias: True                  # Whether to include a learnable bias in the query, key, and value projection layers.
+      qk_scale: null                  # Scaling factor for query-key dot products; if null, it defaults to 1/sqrt(head_dim).
+      attn_drop: 0.0                  # Dropout rate applied to the attention probabilities.
+      proj_drop: 0.0                  # Dropout rate applied after the final projection layer in the attention block and MLP.
+      drop_path: 0.3                  # Maximum stochastic depth dropout rate, which gradually increases through the network.
+      shuffle_orders: True            # If True, randomly shuffles the starting point for serialization orders during training for augmentation.
+      pre_norm: True                  # If True, applies layer normalization before the attention and MLP blocks (standard in modern transformers).
+      enable_rpe: False               # Enables Relative Positional Encoding, which is incompatible with Flash Attention.
+      enable_flash: True              # Enables Flash Attention, a memory-efficient and faster attention implementation.
+      upcast_attention: False         # If True, upcasts attention computations to float32 for stability; not needed with Flash Attention.
+      upcast_softmax: False           # If True, upcasts softmax computation to float32; not needed with Flash Attention.
+      traceable: True                 # If True, saves information (skip connections) needed for the decoder/upsampling path.
+      enc_mode: True                  # If True, the model will only run the encoder part, useful for feature extraction or pre-training.
+      mask_token: True                # If True, initializes a learnable mask token, typically used for Masked Modeling pre-training tasks.
+    head:
+      hidden_channels: 4096
+      embed_channels: 256
+      num_prototypes: 4096
+  debug:
+    backbone:
+      type: "PT-vernata"
+      in_channels: "${model.in_channels}"
+      order: ["z", "z-trans", "hilbert", "hilbert-trans"]
+      stride: [2, 2, 2]
+      enc_depths: [1, 1, 1, 1]
+      enc_channels: [16, 32, 32, 32]
+      enc_num_head: [1, 2, 4, 4]
+      enc_patch_size: [1024, 1024, 1024, 1024]
+      mlp_ratio: 2
+      qkv_bias: True
+      qk_scale: null
+      attn_drop: 0.0
+      proj_drop: 0.0
+      drop_path: 0.3
+      shuffle_orders: True
+      pre_norm: True
+      enable_rpe: False
+      enable_flash: True
+      upcast_attention: False
+      upcast_softmax: False
+      traceable: True
+      enc_mode: True
+      mask_token: True
+    head:
+      hidden_channels: 256
+      embed_channels: 64
+      num_prototypes: 256

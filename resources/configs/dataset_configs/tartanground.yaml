@@ -1,0 +1,268 @@
+# Copyright (c) 2026 Robotics and AI Institute LLC dba RAI Institute. All rights reserved.
+defaults:
+    - tartanground_class_maps/final@tartanground_class_maps.final
+    - _self_
+
+tartanground:
+  in_channels: "${in_channels: ${dataset_configs.tartanground.constants.feat_keys}, ${dataset_configs.tartanground.known_lengths}}"
+  has_segment: true
+  known_lengths:
+    coord: 3
+    color: 3
+    normal: 3
+  # Combine samples
+  combine:
+    num_samples: 3
+    stride: 3  # (already processed to stride of 30 in preprocessing)
+    dilation: 1
+  # Segmentation 
+  num_classes: "${tartanground_num_classes: ${dataset_configs.tartanground.class_name_map}}"
+  ignore_index: -1
+  __class_map: "${dataset_configs.tartanground_class_maps.final}"
+  class_name_map: "${tartanground_class_map: ${dataset_configs.tartanground.__class_map}}"
+  class_definitions: "${class_summaries: ${dataset_configs.tartanground.__class_map.class_summaries}, ${dataset_configs.tartanground.class_name_map}, ${dataset_configs.tartanground.class_color_map}}"
+  class_color_map: "${tartanground_color_map: ${dataset_configs.tartanground.class_name_map}, ${dataset_configs.tartanground.__class_map.class_color_map}}"
+  constants:
+    point_cloud_range: [-25, -25, -4, 25, 25, 10]
+    grid_size: 0.1
+    feat_keys: ["coord", "color", "normal"]
+  misc:
+    shuffle_buffer_size: 500
+  metrics:
+    class_definitions: "${dataset_configs.tartanground.class_definitions}"
+    max_distance: 40.0
+    interval: 3.0
+    ignore_index: "${dataset_configs.tartanground.ignore_index}"
+  pre_combine_transform:
+    - type: MapSegments
+      global_to_local_class_map: ${dataset_configs.tartanground.__class_map.class_map}
+      global_class_id_to_name_map: ${dataset_configs.tartanground.class_name_map}
+      scene_specific_global_to_local_class_map: ${dataset_configs.tartanground.__class_map.scene_specific_class_maps}
+      skip_keys:
+        - cameraactor
+        - staticmeshactor
+      scene_separator: "_"
+    - type: OrientNormals
+      camera_location: [0.0, 0.0, 2.0]
+  train:
+    type: dataset_type # Placeholder, e.g., WaymoScanNetDataset
+    split: "training"
+    data_root: data_root # Placeholder, path to your Waymo data
+    transform:
+      - type: PointCut
+        point_cloud_range: ${dataset_configs.tartanground.constants.point_cloud_range}
+        attributes_to_cut: ["color", "normal", "segment", "instance"]
+        indices_to_cut: []
+      - type: CenterShiftAboveGround
+      - type: CustomGridSample
+        grid_size: ${dataset_configs.tartanground.constants.grid_size}
+        preference_key: null
+        split: "_fill"
+        extra_keys: []
+        return_grid_coord: true
+        hash_type: "fnv"
+        mode: "train"
+      - type: Copy
+        keys_dict:
+          coord: "origin_coord"
+      - type: AdjustableMultiViewGenerator
+        split: "_fill"
+        keep_original_view_keys: true
+        # Propagate coordinates, colors, normals, and segmentation labels through the views
+        view_keys: ["coord", "origin_coord", "color", "normal", "segment"]
+        curriculum: ${curriculum}
+        grid_size: ${dataset_configs.tartanground.constants.grid_size}
+        # Augmentations applied to all global views (primarily color)
+        global_shared_transform:
+          - type: Copy
+            keys_dict:
+              color: "origin_color"
+          - type: RandomColorJitter
+            brightness: 0.4
+            contrast: 0.4
+            saturation: 0.2
+            hue: 0.02
+            p: 0.8
+          - type: ChromaticTranslation
+            p: 0.95
+            ratio: 0.05
+          - type: NormalizeColor
+          - type: ReplaceByMask
+            keys_dict:
+              color: "origin_color"
+            origin_value: 0.0
+            target_value: 0.0
+            consume_origin_key: true
+        full_transform:
+          - type: CenterShiftAboveGround
+          - type: NormalizeColor
+        # Geometric augmentations for global views
+        global_transform:
+          - type: CenterShiftAboveGround
+          - type: RandomScale
+            scale: [0.9, 1.1]
+          - type: RandomRotate
+            angle: [-1, 1]
+            axis: "z"
+            center: [0, 0, 0]
+            p: 0.8
+          - type: RandomRotate
+            angle: [-0.015625, 0.015625] # -1/64, 1/64
+            axis: "x"
+            p: 0.8
+          - type: RandomRotate
+            angle: [-0.015625, 0.015625] # -1/64, 1/64
+            axis: "y"
+            p: 0.8
+          - type: RandomFlip
+            p: 0.5
+          - type: RandomJitter
+            sigma: 0.005
+            clip: 0.02
+          - type: ElasticDistortion
+            distortion_params: [[0.2, 0.4], [0.8, 1.6]]
+        # Geometric and color augmentations for local views
+        local_transform:
+          - type: CenterShiftAboveGround
+          - type: RandomScale
+            scale: [0.9, 1.1]
+          - type: RandomRotate
+            angle: [-1, 1]
+            axis: "z"
+            center: [0, 0, 0]
+            p: 0.8
+          - type: RandomRotate
+            angle: [-0.015625, 0.015625] # -1/64, 1/64
+            axis: "x"
+            p: 0.8
+          - type: RandomRotate
+            angle: [-0.015625, 0.015625] # -1/64, 1/64
+            axis: "y"
+            p: 0.8
+          - type: RandomFlip
+            p: 0.5
+          - type: RandomJitter
+            sigma: 0.005
+            clip: 0.02
+          - type: ElasticDistortion
+            distortion_params: [[0.2, 0.4], [0.8, 1.6]]
+          - type: Copy
+            keys_dict:
+              color: "origin_color"
+          - type: RandomColorJitter
+            brightness: 0.4
+            contrast: 0.4
+            saturation: 0.2
+            hue: 0.02
+            p: 0.8
+          - type: ChromaticTranslation
+            p: 0.95
+            ratio: 0.05
+          - type: NormalizeColor
+          - type: ReplaceByMask
+            keys_dict:
+              color: "origin_color"
+            origin_value: 0.0
+            target_value: 0.0
+            consume_origin_key: true
+        max_size: 65536
+      - type: ToTensor
+      - type: Update
+        keys_dict:
+          grid_size: ${dataset_configs.tartanground.constants.grid_size}
+      - type: Collect
+        # Collect all generated global and local views for batching
+        keys:
+          - "uid"
+          - "full_origin_coord"
+          - "full_coord"
+          - "full_color"
+          - "full_normal"
+          - "full_segment"
+          - "full_offset"
+          - "global_origin_coord"
+          - "global_coord"
+          - "global_color"
+          - "global_normal"
+          - "global_segment"
+          - "global_offset"
+          - "global_sparsity_mask" # Mask for global views
+          - "local_origin_coord"
+          - "local_coord"
+          - "local_color"
+          - "local_normal"
+          - "local_segment"
+          - "local_offset"
+          - "grid_size"
+          - "name"
+          - "viewgen_scheduler_meta" # Metadata from view generation
+        offset_keys_dict: {}
+        # Define the features for the model input
+        full_feat_keys: "${append_str: 'full_', ${dataset_configs.tartanground.constants.feat_keys}}"
+        global_feat_keys: "${append_str: 'global_', ${dataset_configs.tartanground.constants.feat_keys}}"
+        local_feat_keys: "${append_str: 'local_', ${dataset_configs.tartanground.constants.feat_keys}}"
+    test_mode: false
+    ignore_index: ignore_index
+  train_log:
+    type: dataset_type
+    split: "train"
+    data_root: data_root
+    transform:
+      - type: Copy
+        keys_dict:
+          coord: "origin_coord"
+      # Clip
+      - type: PointCut
+        point_cloud_range: ${dataset_configs.tartanground.constants.point_cloud_range}
+        attributes_to_cut: ["color", "normal", "segment", "instance", "origin_coord"]
+        indices_to_cut: []
+      # Shift
+      - type: CenterShiftAboveGround
+      # Apply color normalization.
+      - type: NormalizeColor
+      # Voxelize the point cloud without random sampling.
+      - type: CustomGridSample
+        grid_size: ${dataset_configs.tartanground.constants.grid_size}
+        preference_key: null
+        split: "_fill"
+        extra_keys: []
+        hash_type: "fnv"
+        mode: "train" # 'train' mode ensures labels are processed.
+        return_inverse: true
+        return_grid_coord: true
+      # Convert data to tensor format for the model.
+      - type: ToTensor
+      - type: Update
+        keys_dict:
+          grid_size: ${dataset_configs.tartanground.constants.grid_size}
+      # Collect the final keys needed for validation.
+      - type: Collect
+        keys:
+          - "uid"
+          - "origin_coord"
+          - "coord"
+          - "color"
+          - "normal"
+          - "segment"
+          - "grid_size"
+          - "name"
+          - "inverse"
+        offset_keys_dict:
+          offset: coord
+        feat_keys: ${dataset_configs.tartanground.constants.feat_keys} # used to be grid_coord
+    test_mode: false
+    ignore_index: ignore_index
+  val:
+    type: dataset_type
+    split: "validation"
+    data_root: data_root
+    transform: ${dataset_configs.tartanground.train.transform}
+    test_mode: false
+    ignore_index: ignore_index
+  val_log:
+    type: dataset_type
+    split: "val"
+    data_root: data_root
+    transform: ${dataset_configs.tartanground.train_log.transform}
+    test_mode: false
+    ignore_index: ignore_index

@@ -1,0 +1,80 @@
+# Copyright (c) 2026 Robotics and AI Institute LLC dba RAI Institute. All rights reserved.
+validation:
+  type: validation
+  name: validation
+  kwargs:
+      name: ydwx783s
+      model:
+          inference:
+              load_from: wandb
+              local:
+                  model_path: null
+                  config_path: null
+              wandb:
+                  run_id: 44iwbsf2
+                  artifact_path: "<your-wandb-entity>/vernata/vernata-global_step-000000-val_seg_tartanground_max_original_linear_mIoU-0.5197:v1"
+              load_pretrained_head: true
+              inference:
+                  freeze_embeddings: true
+      paths:
+          resources: "/path/data"
+      dataset:
+          _registry_name_: ["tartanground"]
+          grandtour:
+              data_root: "${stage_configs.validation.kwargs.paths.resources}/grandtour/grandtour_webdataset"
+              shuffle_buffer_size: 800
+          tartanground:
+              data_root: "${stage_configs.validation.kwargs.paths.resources}/tartanground/tartanground_webdataset"
+              shuffle_buffer_size: 800
+          waymo:
+              data_root: "${stage_configs.validation.kwargs.paths.resources}/waymo/waymo_webdataset_hr"
+              shuffle_buffer_size: 800
+      dataset_configs:
+          grandtour:
+              metrics:
+                  interval: 5.0
+          tartanground:
+              metrics:
+                  interval: 5.0
+          waymo:
+              metrics:
+                  interval: 5.0
+
+      dataloader:
+          batch_size: 24
+          validation_subsample: 1.0
+          num_workers: 0
+          __num_workers_mult: 0
+      callbacks:
+          _registry_name_: ["lr_monitor", "wandb_checkpoint", "training_progress", "milestones", "milestones_print"]
+          wandb_checkpoint:
+              monitor: "val/seg/tartanground/max/original/linear/mIoU"
+              mode: "max"
+          segment:
+              dataset_names: "${stage_configs.validation.kwargs.dataset._registry_name_}"
+      trainer:
+          max_steps: 5000
+          log_every_n_steps: 10
+          accelerator: gpu
+          devices: 1
+          strategy: "auto"
+          accumulate_grad_batches: 1
+          val_check_interval: "${val_check_interval_steps_to_batches: ${stage_configs.validation.kwargs.trainer.__val_check_interval_in_steps}, ${stage_configs.validation.kwargs.trainer.accumulate_grad_batches}}"
+          __val_check_interval_in_steps: 1000
+      optimizer:
+          lr: 0.0
+      curriculum:
+          global:
+              sparsity:
+                  min:
+                      base: 1.0
+                      final: 1.0
+          local:
+              sparsity:
+                  min:
+                      base: 1.0
+                      final: 1.0
+      logging:
+          wandb:
+              mode: online
+              tags: ["validation", "cluster"]

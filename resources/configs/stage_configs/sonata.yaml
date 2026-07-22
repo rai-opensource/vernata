@@ -1,0 +1,358 @@
+# Copyright (c) 2026 Robotics and AI Institute LLC dba RAI Institute. All rights reserved.
+sonata:
+    type: downstream_segmentation
+    name: sonata
+    kwargs:
+        name: sonata
+        model:
+            vernata:
+                __model_type: "${model_configs.vernata.base}"
+                segmentation_heads:
+                    upcast_levels: ["max"]
+                    loss:
+                        _registry_category_: "loss"
+                        _registry_name_: ["cross_entropy", "lovasz"]
+                        cross_entropy:
+                            loss_weight: 1.0
+                            ignore_index: -1
+                        lovasz:
+                            mode: "multiclass"
+                            loss_weight: 1.0
+                            ignore_index: -1
+                load_sonata:
+                    teacher:
+                        load_pretrained_weights: true
+                        load_name: "facebook/sonata"
+                        cut_layers:
+                            embedding.stem.linear.weight: [0, 1]
+                        exclude_layers: []
+            inference:
+                load_from: sonata
+                local:
+                    model_path: null
+                    config_path: null
+                wandb:
+                    run_id: null
+                    artifact_path: null
+                load_pretrained_head: false
+        optimizer:
+            lr: 0
+            lr_cfg:
+                "segmentation_heads\\..*": 2e-3
+            adamw:
+                weight_decay: 0.005
+
+        scheduler:
+            _registry_name_: "one_cycle_lr"
+            one_cycle_lr:
+              pct_start: 0.04
+              anneal_strategy: "cos"
+              div_factor: 10.0
+              final_div_factor: 100.0
+            cosine_with_warmup:
+                num_warmup_steps: 4000
+
+        dataset_configs:
+            waymo:
+                constants:
+                    point_cloud_range: [-25, -25, -4, 25, 25, 10]
+                    grid_size: 0.1
+                pre_combine_transform:
+                  - type: SparseFeaturesToDense
+                    sparse_feature_keys: [color]
+                    dense_points_key: coord
+                    index_key: has_color_index
+                    fill_value: 0.0
+                    dense_feature_keys: [color]
+                train_log:
+                    transform:
+                    - type: PointCut
+                      point_cloud_range: ${dataset_configs.waymo.constants.point_cloud_range}
+                      attributes_to_cut: ["color", "normal", "segment", "instance"]
+                      indices_to_cut: ["has_color_index"]
+                    - type: Copy
+                      keys_dict:
+                        coord: "canon_coord"
+                    - type: "RandomRotate"
+                      angle: [-1, 1]
+                      axis: "z"
+                      center: [0, 0, 0]
+                      p: 0.5
+                    - type: "RandomScale"
+                      scale: [0.9, 1.1]
+                    - type: "RandomFlip"
+                      p: 0.5
+                    - type: "RandomJitter"
+                      sigma: 0.005
+                      clip: 0.02
+                    - type: Copy
+                      keys_dict:
+                        color: "origin_color"
+                    - type: RandomColorJitter
+                      brightness: 0.4
+                      contrast: 0.4
+                      saturation: 0.2
+                      hue: 0.02
+                      p: 0.8
+                    - type: ChromaticTranslation
+                      p: 0.95
+                      ratio: 0.05
+                    - type: NormalizeColor
+                    - type: ReplaceByMask
+                      keys_dict:
+                        color: "origin_color"
+                    - type: "GridSampleWithExtraKeys"
+                      grid_size: ${dataset_configs.waymo.constants.grid_size}
+                      extra_keys: ["canon_coord"]
+                      hash_type: "fnv"
+                      mode: "train"
+                      return_grid_coord: true
+                    - type: "ToTensor"
+                    - type: Update
+                      keys_dict:
+                        grid_size: ${dataset_configs.waymo.constants.grid_size}
+                    - type: "Collect"
+                      keys: 
+                        - "uid"
+                        - "canon_coord"
+                        - "coord"
+                        - "color"
+                        - "normal"
+                        - "segment"
+                        - "grid_size"
+                        - "name"
+                      offset_keys_dict:
+                        offset: coord
+                      feat_keys: ${dataset_configs.waymo.constants.feat_keys}
+                val_log:
+                    transform:
+                    - type: PointCut
+                      point_cloud_range: ${dataset_configs.waymo.constants.point_cloud_range}
+                      attributes_to_cut: ["color", "normal", "segment", "instance"]
+                      indices_to_cut: ["has_color_index"]
+                    # CRITICAL: Backup segment labels AFTER PointCut but BEFORE GridSample
+                    - type: Copy
+                      keys_dict:
+                        segment: "origin_segment"
+                        coord: "origin_coord"
+                    - type: NormalizeColor
+                    - type: "GridSampleWithExtraKeys"
+                      grid_size: ${dataset_configs.waymo.constants.grid_size}
+                      extra_keys: []
+                      hash_type: "fnv"
+                      mode: "train"
+                      return_grid_coord: true
+                      return_inverse: true
+                    - type: "ToTensor"
+                    - type: Update
+                      keys_dict:
+                        grid_size: ${dataset_configs.waymo.constants.grid_size}
+                    - type: "Collect"
+                      keys: 
+                        - "uid"
+                        - "origin_coord"
+                        - "coord"
+                        - "color"
+                        - "normal"
+                        - "segment"
+                        - "origin_segment"
+                        - "inverse"
+                        - "grid_size"
+                        - "grid_coord"
+                        - "name"
+                      offset_keys_dict:
+                        offset: coord
+                      feat_keys: ${dataset_configs.waymo.constants.feat_keys}
+            tartanground:
+                constants:
+                    point_cloud_range: [-25, -25, -4, 25, 25, 10]
+                    grid_size: 0.1
+                __class_map: "${dataset_configs.tartanground_class_maps.final}"
+                train_log:
+                    transform:
+                    - type: PointCut
+                      point_cloud_range: ${dataset_configs.tartanground.constants.point_cloud_range}
+                      attributes_to_cut: ["color", "normal", "segment", "instance"]
+                      indices_to_cut: []
+                    - type: Copy
+                      keys_dict:
+                        coord: "canon_coord"
+                    - type: "RandomRotate"
+                      angle: [-1, 1]
+                      axis: "z"
+                      center: [0, 0, 0]
+                      p: 0.5
+                    - type: "RandomScale"
+                      scale: [0.9, 1.1]
+                    - type: "RandomFlip"
+                      p: 0.5
+                    - type: "RandomJitter"
+                      sigma: 0.005
+                      clip: 0.02
+                    - type: Copy
+                      keys_dict:
+                        color: "origin_color"
+                    - type: RandomColorJitter
+                      brightness: 0.4
+                      contrast: 0.4
+                      saturation: 0.2
+                      hue: 0.02
+                      p: 0.8
+                    - type: ChromaticTranslation
+                      p: 0.95
+                      ratio: 0.05
+                    - type: NormalizeColor
+                    - type: ReplaceByMask
+                      keys_dict:
+                        color: "origin_color"
+                    - type: "GridSampleWithExtraKeys"
+                      grid_size: ${dataset_configs.tartanground.constants.grid_size}
+                      extra_keys: ["canon_coord"]
+                      hash_type: "fnv"
+                      mode: "train"
+                      return_grid_coord: true
+                    - type: "ToTensor"
+                    - type: Update
+                      keys_dict:
+                        grid_size: ${dataset_configs.tartanground.constants.grid_size}
+                    - type: "Collect"
+                      keys: 
+                        - "uid"
+                        - "canon_coord"
+                        - "coord"
+                        - "color"
+                        - "normal"
+                        - "segment"
+                        - "grid_size"
+                        - "name"
+                      offset_keys_dict:
+                        offset: coord
+                      feat_keys: ${dataset_configs.tartanground.constants.feat_keys}
+                val_log:
+                    transform:
+                    - type: PointCut
+                      point_cloud_range: ${dataset_configs.tartanground.constants.point_cloud_range}
+                      attributes_to_cut: ["color", "normal", "segment", "instance"]
+                      indices_to_cut: []
+                    # CRITICAL: Backup segment labels AFTER PointCut but BEFORE GridSample
+                    - type: Copy
+                      keys_dict:
+                        segment: "origin_segment"
+                        coord: "origin_coord"
+                    - type: NormalizeColor
+                    - type: "GridSampleWithExtraKeys"
+                      grid_size: ${dataset_configs.tartanground.constants.grid_size}
+                      extra_keys: []
+                      hash_type: "fnv"
+                      mode: "train"
+                      return_grid_coord: true
+                      return_inverse: true
+                    - type: "ToTensor"
+                    - type: Update
+                      keys_dict:
+                        grid_size: ${dataset_configs.tartanground.constants.grid_size}
+                    - type: "Collect"
+                      keys: 
+                        - "uid"
+                        - "origin_coord"
+                        - "coord"
+                        - "color"
+                        - "normal"
+                        - "segment"
+                        - "origin_segment"
+                        - "inverse"
+                        - "grid_size"
+                        - "grid_coord"
+                        - "name"
+                      offset_keys_dict:
+                        offset: coord
+                      feat_keys: ${dataset_configs.tartanground.constants.feat_keys}
+            waymo_loftup:
+                constants:
+                    point_cloud_range: [-25, -25, -4, 25, 25, 10]
+            grandtour:
+                constants:
+                    point_cloud_range: [-25, -25, -4, 25, 25, 10]
+            grandtour_loftup:
+                constants:
+                    point_cloud_range: [-25, -25, -4, 25, 25, 10]
+            tartanground_loftup:
+                constants:
+                    point_cloud_range: [-25, -25, -4, 25, 25, 10]
+  
+        paths:
+            resources: "/path/data/data"
+        dataset:
+            _registry_name_: ["tartanground"]
+            waymo:
+                data_root: "${stage_configs.sonata.kwargs.paths.resources}/waymo_webdataset"
+                shuffle_buffer_size: 800
+            waymo_loftup:
+                data_root: "${stage_configs.sonata.kwargs.paths.resources}/waymo_loftup_webdataset"
+                shuffle_buffer_size: 50
+            grandtour:
+                data_root: "${stage_configs.sonata.kwargs.paths.resources}/grandtour_webdataset"
+                shuffle_buffer_size: 800
+            grandtour_loftup:
+                data_root: "${stage_configs.sonata.kwargs.paths.resources}/grandtour_loftup_webdataset"
+                shuffle_buffer_size: 50
+            tartanground:
+                data_root: "${stage_configs.sonata.kwargs.paths.resources}/tartanground_webdataset"
+                shuffle_buffer_size: 800
+            tartanground_loftup:
+                data_root: "${stage_configs.sonata.kwargs.paths.resources}/tartanground_loftup_webdataset"
+                shuffle_buffer_size: 50
+        dataloader:
+            batch_size: 12
+            validation_subsample: 1.0
+            mix_prob: 0.8
+            __num_workers_mult: 5
+        callbacks:
+            _registry_name_:
+                # standard
+                - "lr_monitor"
+                # custom
+                - "computation_graph"
+                - "delayed_summary"
+                - "log_gradient_status"
+                - "segment"
+                - "detailed_timer"
+                - "wandb_checkpoint"
+                - "training_progress"
+                - "milestones_print"
+            log_interval: 2000
+            save_top_k: 10
+            custom_additional_log_steps: [50, 500, 2500]
+            checkpoint:
+                monitor: "val/seg/tartanground/max/original/linear/mIoU"
+            wandb_checkpoint:
+                monitor: "val/seg/tartanground/max/original/linear/mIoU"
+                mode: "max"
+            log_gradient_status:
+                log_first: true
+                custom_additional_log_steps: [5, 750, 5000]
+            pca:
+                num_samples: 20
+                log_first: true
+            sim:
+                log_first: true
+            segment:
+                num_samples: 20
+                log_first: true
+                dataset_names: "${stage_configs.sonata.kwargs.dataset._registry_name_}"
+                remap:
+                  tartanground_loftup: tartanground
+        trainer:
+            max_steps: 10000
+            log_every_n_steps: 10
+            devices: 1
+            strategy: "auto"
+            accumulate_grad_batches: 2
+            val_check_interval: "${val_check_interval_steps_to_batches: ${stage_configs.sonata.kwargs.trainer.__val_check_interval_in_steps}, ${stage_configs.sonata.kwargs.trainer.accumulate_grad_batches}}"
+            __val_check_interval_in_steps: 2000
+        tuner:
+            tune_batch_size: false
+        logging:
+            wandb:
+                mode: online
+                tags: ["trial", "testing", "cluster"]

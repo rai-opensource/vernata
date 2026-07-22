@@ -1,0 +1,16 @@
+# Copyright (c) 2026 Robotics and AI Institute LLC dba RAI Institute. All rights reserved.
+# Minimal conda layer for waymo.
+# Provides Python 3.10 only — everything else is installed via pip.
+#
+# Usage:
+#   conda env create -f install/waymo/environment.yml
+#   conda activate waymo
+#
+# Then install pip packages:
+#   pip install -r install/waymo/requirements.txt
+
+name: waymo
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10

@@ -1,0 +1,320 @@
+# Copyright (c) 2026 Robotics and AI Institute LLC dba RAI Institute. All rights reserved.
+waymo_loftup:
+  in_channels: "${in_channels: ${dataset_configs.waymo_loftup.constants.feat_keys}, ${dataset_configs.waymo_loftup.known_lengths}}"
+  has_segment: true
+  known_lengths:
+    coord: 3
+    color: 3
+    normal: 3
+    strength: 1
+    # Add point features
+    point_features: 384
+  # Combine samples 
+  combine:
+    num_samples: 1
+    stride: 1
+    dilation: 1
+  # Segmentation 
+  num_classes: 22
+  ignore_index: -1
+  class_name_map:
+    "-1": "Undefined"
+    "0": "Car"
+    "1": "Truck"
+    "2": "Bus"
+    "3": "Other Vehicle"
+    "4": "Motorcyclist"
+    "5": "Bicyclist"
+    "6": "Pedestrian"
+    "7": "Sign"
+    "8": "Traffic Light"
+    "9": "Pole"
+    "10": "Construction Cone"
+    "11": "Bicycle"
+    "12": "Motorcycle"
+    "13": "Building"
+    "14": "Vegetation"
+    "15": "Tree Trunk"
+    "16": "Curb"
+    "17": "Road"
+    "18": "Lane Marking"
+    "19": "Walkable"
+    "20": "Sidewalk"
+    "21": "Other Ground"
+  class_definitions: "${class_summaries: {}, ${dataset_configs.waymo_loftup.class_name_map}, ${dataset_configs.waymo_loftup.class_color_map}}"
+  class_color_map:
+    "-1": [0, 0, 0]
+    "0": [0, 0, 255]
+    "1": [0, 64, 255]
+    "2": [0, 128, 255]
+    "3": [0, 192, 255]
+    "4": [128, 0, 255]
+    "5": [64, 0, 255]
+    "6": [255, 0, 0]
+    "7": [255, 128, 0]
+    "8": [255, 255, 0]
+    "9": [255, 0, 128]
+    "10": [255, 128, 128]
+    "11": [0, 255, 0]
+    "12": [128, 255, 0]
+    "13": [128, 128, 128]
+    "14": [0, 128, 0]
+    "15": [128, 128, 0]
+    "16": [0, 128, 128]
+    "17": [128, 0, 0]
+    "18": [0, 0, 128]
+    "19": [128, 0, 128]
+    "20": [0, 128, 128]
+    "21": [192, 192, 192]
+  constants:
+    point_cloud_range: [-25, -25, -4, 25, 25, 10]
+    grid_size: 0.1
+    # Add point_features to feats
+    feat_keys: [coord, color, normal, point_features]
+  misc:
+    shuffle_buffer_size: 500
+  metrics:
+    class_definitions: "${dataset_configs.waymo_loftup.class_definitions}"
+    max_distance: 40.0
+    interval: 3.0
+    ignore_index: "${dataset_configs.waymo_loftup.ignore_index}"
+  pre_combine_transform:
+    - type: SparseFeaturesToDense
+      sparse_feature_keys: [point_features, color]
+      dense_points_key: coord
+      index_key: has_color_index
+      fill_value: 0.0
+      dense_feature_keys: [point_features, color]
+    - type: GridSampleGroundInRadius
+      radius_2d: 5.5
+      center: [2.0, 0.0]
+      ground_tolerance: 0.2
+      grid_size: 0.2
+      extra_sample_keys: [point_features]
+      index_keys:
+        has_color_index: coord 
+    - type: OrientNormals
+      camera_location: [0.0, 0.0, 3.0]
+  train:
+    type: dataset_type 
+    split: "training"
+    data_root: data_root 
+    # Adjust the transform to include point features
+    transform:
+      - type: PointCut
+        point_cloud_range: ${dataset_configs.waymo_loftup.constants.point_cloud_range}
+        attributes_to_cut: ["color", "normal", "strength", "instance", "point_features", "segment"]
+        indices_to_cut: ["has_color_index"]
+      - type: FullCenterShift
+      - type: CustomGridSample
+        grid_size: ${dataset_configs.waymo_loftup.constants.grid_size}
+        preference_key: "has_color_index"
+        split: "_fill"
+        extra_keys: [point_features]
+        hash_type: "fnv"
+        mode: "train"
+      - type: Copy
+        keys_dict:
+          coord: "origin_coord"
+      - type: AdjustableMultiViewGenerator
+        split: "_fill"
+        keep_original_view_keys: true
+        view_keys: ["coord", "origin_coord", "color", "normal", "strength", "segment", "point_features"]
+        curriculum: ${curriculum}
+        grid_size: ${dataset_configs.waymo_loftup.constants.grid_size}
+        global_shared_transform:
+          - type: Copy
+            keys_dict:
+              color: "origin_color"
+              point_features: "origin_point_features"
+          - type: RandomColorJitter
+            brightness: 0.4
+            contrast: 0.4
+            saturation: 0.2
+            hue: 0.02
+            p: 0.8
+          - type: ChromaticTranslation
+            p: 0.95
+            ratio: 0.05
+          - type: NormalizeColor
+          - type: ReplaceByMask
+            keys_dict:
+              color: "origin_color"
+              point_features: "origin_point_features"
+            origin_value: 0.0
+            target_value: 0.0
+            consume_origin_key: true
+        full_transform:
+          - type: FullCenterShift
+          - type: NormalizeColor
+        global_transform:
+          - type: FullCenterShift
+          - type: RandomScale
+            scale: [0.9, 1.1]
+          - type: RandomRotate
+            angle: [-1, 1]
+            axis: "z"
+            center: [0, 0, 0]
+            p: 0.8
+          - type: RandomRotate
+            angle: [-0.015625, 0.015625] 
+            axis: "x"
+            p: 0.8
+          - type: RandomRotate
+            angle: [-0.015625, 0.015625] 
+            axis: "y"
+            p: 0.8
+          - type: RandomFlip
+            p: 0.5
+          - type: RandomJitter
+            sigma: 0.005
+            clip: 0.02
+          - type: ElasticDistortion
+            distortion_params: [[0.2, 0.4], [0.8, 1.6]]
+        local_transform:
+          - type: FullCenterShift
+          - type: RandomScale
+            scale: [0.9, 1.1]
+          - type: RandomRotate
+            angle: [-1, 1]
+            axis: "z"
+            center: [0, 0, 0]
+            p: 0.8
+          - type: RandomRotate
+            angle: [-0.015625, 0.015625] 
+            axis: "x"
+            p: 0.8
+          - type: RandomRotate
+            angle: [-0.015625, 0.015625] 
+            axis: "y"
+            p: 0.8
+          - type: RandomFlip
+            p: 0.5
+          - type: RandomJitter
+            sigma: 0.005
+            clip: 0.02
+          - type: ElasticDistortion
+            distortion_params: [[0.2, 0.4], [0.8, 1.6]]
+          - type: Copy
+            keys_dict:
+              color: "origin_color"
+              point_features: "origin_point_features"
+          - type: RandomColorJitter
+            brightness: 0.4
+            contrast: 0.4
+            saturation: 0.2
+            hue: 0.02
+            p: 0.8
+          - type: ChromaticTranslation
+            p: 0.95
+            ratio: 0.05
+          - type: NormalizeColor
+          - type: ReplaceByMask
+            keys_dict:
+              color: "origin_color"
+              point_features: "origin_point_features"
+            origin_value: 0.0
+            target_value: 0.0
+            consume_origin_key: true
+        max_size: 65536
+      - type: ToTensor
+      - type: Update
+        keys_dict:
+          grid_size: ${dataset_configs.waymo_loftup.constants.grid_size}
+      - type: Collect
+        keys:
+          - "uid"
+          - "full_origin_coord"
+          - "full_coord"
+          - "full_color"
+          - "full_normal"
+          - "full_strength"
+          - "full_segment"
+          - "full_point_features"
+          - "full_offset"
+          - "global_origin_coord"
+          - "global_coord"
+          - "global_color"
+          - "global_normal"
+          - "global_strength"
+          - "global_segment"
+          - "global_point_features"
+          - "global_offset"
+          - "global_sparsity_mask" # Mask for global views
+          - "local_origin_coord"
+          - "local_coord"
+          - "local_color"
+          - "local_normal"
+          - "local_strength"
+          - "local_point_features"
+          - "local_segment"
+          - "local_offset"
+          - "grid_size"
+          - "name"
+          - "viewgen_scheduler_meta" # Metadata from view generation
+        offset_keys_dict: {}
+        full_feat_keys: "${append_str: 'full_', ${dataset_configs.waymo_loftup.constants.feat_keys}}"
+        global_feat_keys: "${append_str: 'global_', ${dataset_configs.waymo_loftup.constants.feat_keys}}"
+        local_feat_keys: "${append_str: 'local_', ${dataset_configs.waymo_loftup.constants.feat_keys}}"
+    test_mode: false
+    ignore_index: ignore_index
+  train_log:
+    type: dataset_type
+    split: "train"
+    data_root: data_root
+    # Adjust the transform to include point features
+    transform:
+      - type: Copy
+        keys_dict:
+          coord: "origin_coord"
+      - type: PointCut
+        point_cloud_range: ${dataset_configs.waymo_loftup.constants.point_cloud_range}
+        attributes_to_cut: ["color", "normal", "strength", "instance", "origin_coord", "segment", "point_features"]
+        indices_to_cut: ["has_color_index"]
+      - type: FullCenterShift
+      - type: NormalizeColor
+      - type: CustomGridSample
+        grid_size: ${dataset_configs.waymo_loftup.constants.grid_size}
+        preference_key: "has_color_index"
+        split: "_fill"
+        extra_keys: [point_features]
+        hash_type: "fnv"
+        mode: "train"
+        return_inverse: true
+        return_grid_coord: true
+      - type: ToTensor
+      - type: Update
+        keys_dict:
+          grid_size: ${dataset_configs.waymo_loftup.constants.grid_size}
+      - type: Collect
+        keys:
+          - "uid"
+          - "origin_coord"
+          - "coord"
+          - "color"
+          - "normal"
+          - "strength"
+          - "segment"
+          - "point_features"
+          - "grid_size"
+          - "name"
+          - "inverse"
+        offset_keys_dict:
+          offset: coord
+        feat_keys: ${dataset_configs.waymo_loftup.constants.feat_keys}
+    test_mode: false
+    ignore_index: ignore_index
+  val:
+    type: dataset_type
+    split: "validation"
+    data_root: data_root
+    transform: ${dataset_configs.waymo_loftup.train.transform}
+    test_mode: false
+    ignore_index: ignore_index
+  val_log:
+    type: dataset_type
+    split: "val"
+    data_root: data_root
+    transform: ${dataset_configs.waymo_loftup.train_log.transform}
+    test_mode: false
+    ignore_index: ignore_index

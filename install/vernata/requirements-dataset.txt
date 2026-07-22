@@ -1,0 +1,42 @@
+# Optional: dataset processing packages.
+# These were previously in the separate 'dataset' conda environment.
+# Only needed if you run Grand Tour alignment or TartanGround preparation.
+#
+# Usage:
+#   pip install -r install/vernata/requirements-dataset.txt
+#
+# Scripts that need these:
+#   - grandtour/align.py           (zarr, huggingface_hub, scipy, cv2)
+#   - tartanground/prepare_dataset.py  (faiss, open3d, torch, cv2, flask)
+#
+# Install AFTER requirements.txt (numpy, open3d, etc. must already be present).
+
+# ==============================================================================
+# Faiss GPU (do NOT use conda — see README.md)
+# ==============================================================================
+faiss-gpu-cu12
+
+# ==============================================================================
+# Data formats
+# ==============================================================================
+zarr
+pyarrow
+pypcd4
+
+# ==============================================================================
+# Web / dashboard (used by TartanGround prepare_dataset.py)
+# ==============================================================================
+flask
+dash
+
+# ==============================================================================
+# Cloud storage
+# ==============================================================================
+minio==7.2.20
+pycryptodome==3.23.0
+
+# ==============================================================================
+# Other
+# ==============================================================================
+lxml
+networkx

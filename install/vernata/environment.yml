@@ -1,0 +1,43 @@
+# Copyright (c) 2026 Robotics and AI Institute LLC dba RAI Institute. All rights reserved.
+# Minimal conda layer for vernata.
+# Provides Python 3.12, system libraries, and packages best installed via conda.
+#
+# Usage:
+#   conda env create -f install/vernata/environment.yml
+#   conda activate vernata
+#
+# Then install pip packages:
+#   pip install -r install/vernata/requirements-torch.txt
+#   pip install -r install/vernata/requirements.txt
+
+name: vernata
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+
+  # --- Hydra / config ---
+  - hydra-core=1.3.2
+  - omegaconf=2.3.0
+
+  # --- Science / math (let conda resolve compatible versions) ---
+  - scipy
+  - scikit-learn
+
+  # --- Google Cloud / auth ---
+  - google-auth
+  - google-api-core
+  - google-api-python-client
+  - google-auth-oauthlib
+  - googleapis-common-protos
+  - google-cloud-storage
+
+  # --- System / CUDA libs (no pip equivalent) ---
+  - nccl
+  - sparsehash
+
+  # --- Dev tools ---
+  - tqdm
+  - ipython
+  - ipykernel
+  - jupyterlab

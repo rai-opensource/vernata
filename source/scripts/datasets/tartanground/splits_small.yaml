@@ -1,0 +1,36 @@
+# Copyright (c) 2026 Robotics and AI Institute LLC dba RAI Institute. All rights reserved.
+scene_to_split:
+  AbandonedCable: val
+  AbandonedFactory2: train
+  AbandonedSchool: train
+  AmusementPark: val
+  CarWelding: val
+  Downtown: val
+  FactoryWeather: val
+  Gascola: val
+  GothicIsland: train
+  HongKong: train
+  Hospital: train
+  House: train
+  ModularNeighborhood: train
+  Office: train
+  Prison: train
+
+split_to_scenes:
+  train:
+    - AbandonedFactory2
+    - AbandonedSchool
+    - GothicIsland
+    - HongKong
+    - Hospital
+    - House
+    - ModularNeighborhood
+    - Office
+    - Prison
+  val:
+    - AbandonedCable
+    - AmusementPark
+    - CarWelding
+    - Downtown
+    - FactoryWeather
+    - Gascola
