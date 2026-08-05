@@ -75,7 +75,7 @@ We release a pre-trained checkpoint that was self-supervised on Grand Tour + Tar
 
 | Model | Pre-training data | Downstream data | Backbone | TartanGround mIoU | Download |
 |---|---|---|---|---|---|
-| Vernata (base) | Grand Tour + TartanGround | TartanGround (small split) | PTv3-base | **TODO** | [checkpoint + config](https://example.com/PLACEHOLDER) |
+| Vernata (base) | Grand Tour + TartanGround | TartanGround (small split) | PTv3-base | 0.5471 | [checkpoint + config](https://huggingface.co/theaiinstitute/vernata_ttg_SpSkCmd) |
 
 ### Download
 
@@ -83,8 +83,8 @@ We release a pre-trained checkpoint that was self-supervised on Grand Tour + Tar
 # Download the checkpoint and config into a local directory
 mkdir -p checkpoints/vernata-base
 # TODO: Replace with actual download command once hosting is finalized
-wget -O checkpoints/vernata-base/checkpoint.ckpt  "https://example.com/PLACEHOLDER/checkpoint.ckpt"
-wget -O checkpoints/vernata-base/unresolved-config.yaml "https://example.com/PLACEHOLDER/unresolved-config.yaml"
+wget -O checkpoints/vernata-base/checkpoint.ckpt  "https://huggingface.co/theaiinstitute/vernata_ttg_SpSkCmd/resolve/main/ssl/checkpoint.ckpt"
+wget -O checkpoints/vernata-base/unresolved-config.yaml "https://huggingface.co/theaiinstitute/vernata_ttg_SpSkCmd/resolve/main/ssl/unresolved-config.yaml"
 ```
 
 ### Using the checkpoint
