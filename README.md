@@ -8,9 +8,9 @@
 
 We present Vernata, a multi-modal, multi-teacher distillation framework for self-supervised learning on outdoor LiDAR point clouds. Building upon the Sonata architecture, we introduce sparse view augmentation, a memory bank mechanism, and cross-modal distillation using dense, high-resolution 2D image features to enable fine-grained semantic guidance and robust inference across varying point densities.
 
- [![arXiv](https://img.shields.io/badge/arXiv-Paper-<COLOR>.svg)](https://www.example.com)
- [![ProjectPage](https://img.shields.io/badge/Project-Website-blue)](https://www.example.com)
- [![License: TODO](https://img.shields.io/badge/License-TODO-yellow.svg)](https://www.example.com)
+ [![arXiv](https://img.shields.io/badge/arXiv-Paper-b31b1b.svg)](https://arxiv.org/abs/2608.06919)
+ [![ProjectPage](https://img.shields.io/badge/Project-Website-blue)](https://oliver-lemke.com/vernata)
+ [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 <div align="center">
   <img src="readme/Vernata_Architecture.png" alt="Architecture diagram of the Vernata framework showing a 3D and 2D teacher processing global views, and a student network processing masked, local, and sparse views." width="70%">
@@ -26,7 +26,7 @@ We present Vernata, a multi-modal, multi-teacher distillation framework for self
 
 ### Inference Only
 
-For lightweight inference without the full training pipeline, see our standalone inference repository: **[vernata-inference](https://github.com/INSERT_LINK_HERE)** *(coming soon)*. It provides minimal dependencies and pre-trained model loading out of the box.
+For lightweight inference without the full training pipeline, see our standalone inference repository: **vernata-inference** *(coming soon)*. It provides minimal dependencies and pre-trained model loading out of the box.
 
 
 ## Full Training & Evaluation :rocket:
@@ -82,7 +82,6 @@ We release a pre-trained checkpoint that was self-supervised on Grand Tour + Tar
 ```bash
 # Download the checkpoint and config into a local directory
 mkdir -p checkpoints/vernata-base
-# TODO: Replace with actual download command once hosting is finalized
 wget -O checkpoints/vernata-base/checkpoint.ckpt  "https://huggingface.co/theaiinstitute/vernata_ttg_SpSkCmd/resolve/main/ssl/checkpoint.ckpt"
 wget -O checkpoints/vernata-base/unresolved-config.yaml "https://huggingface.co/theaiinstitute/vernata_ttg_SpSkCmd/resolve/main/ssl/unresolved-config.yaml"
 ```
@@ -177,7 +176,7 @@ vernata/
 
 
 ## News :newspaper:
-- **[2026-03]** We released the code, our pre-trained models, and the standardized TartanGround evaluation protocol. Check out our [paper]([Link to paper]) and [website]([Link to project page]).
+- **[2026-08]** We released the code, our pre-trained models, and the standardized TartanGround evaluation protocol. Check out our [paper](https://arxiv.org/abs/2608.06919) and [website](https://oliver-lemke.com/vernata).
 
 ## BibTeX :pray:
 
@@ -187,7 +186,7 @@ If you find this work useful, please consider citing:
 @article{lemke2026vernata,
     author    = {Lemke, Oliver and Liniger, Alexander and Gawel, Abel and Hutter, Marco},
     title     = {Vernata: Self-Supervised Learning of LiDAR Point Representations},
-    journal   = {TODO},
+    journal   = {arXiv preprint arXiv:2608.06919},
     year      = {2026}
 }
 ```
